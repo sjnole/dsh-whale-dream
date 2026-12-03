@@ -651,6 +651,11 @@ async function refreshCommunityIdentityInBackground() {
   return identityRefreshPromise;
 }
 
+function isDuplicateEmail(error) {
+  const token = (String((error && error.code) || "") + " " + String((error && error.message) || "")).toLowerCase();
+  return token.includes("user_already_exists") || token.includes("already registered") || token.includes("email_exists");
+}
+
 function friendlyError(error) {
   const message = String((error && error.message) || "");
   const code = String((error && error.code) || "");
@@ -660,12 +665,13 @@ function friendlyError(error) {
   if (token.includes("invalid_nickname")) return "昵称需要 2-16 个字符。";
   if (token.includes("email_not_confirmed")) return "邮箱还没有确认，请先输入邮件验证码。";
   if (token.includes("invalid_credentials") || token.includes("invalid login")) return "邮箱或密码不正确。";
-  if (token.includes("user_already_exists") || token.includes("already registered")) return "该邮箱已注册，请直接登录。";
+  if (token.includes("user_already_exists") || token.includes("already registered") || token.includes("email_exists")) return "该邮箱已注册，请直接登录。";
   if (token.includes("signup_disabled")) return "注册暂未开放。";
   if (token.includes("email_address_invalid")) return "邮箱地址无效。";
   if (token.includes("weak_password")) return "密码强度不足，请至少使用 8 位字符。";
-  if (token.includes("otp_expired") || token.includes("invalid_otp") || token.includes("invalid_code")) return "验证码或重置链接不正确、已过期，请重新发送重置邮件。";
-  if (token.includes("over_email_send_rate_limit") || token.includes("rate limit")) return "Supabase 默认邮件服务每小时最多发送 2 封，换邮箱也不能绕过。请约 1 小时后重试；若已收到过重置邮件，可在下方直接粘贴邮件里的链接。";
+  if (token.includes("same_password")) return "新密码不能与当前密码相同。";
+  if (token.includes("otp_expired") || token.includes("invalid_otp") || token.includes("invalid_code") || token.includes("invalid_token") || token.includes("token_expired") || token.includes("link_expired") || token.includes("bad_code_verifier") || token.includes("flow_state")) return "验证码或重置链接不正确、已失效，请重新发送邮件。";
+  if (token.includes("over_email_send_rate_limit") || token.includes("over_request_rate_limit") || token.includes("email_rate_limit_exceeded") || token.includes("rate limit") || token.includes("too many")) return "邮件发送过于频繁，请稍后再试；若已收到邮件，可直接使用其中的验证码或链接。";
   if (token.includes("profile_required")) return "请先完成星球身份绑定。";
   if (token.includes("not_authenticated") || token.includes("jwt")) return "登录已过期，请重新登录。";
   if (token.includes("delete_unavailable")) return "该内容已不可用，或当前账号无权删除。";
@@ -1132,6 +1138,92 @@ export function installCommunity(ctx, React, options = {}) {
   const language = typeof languageOption === "function" ? languageOption : () => languageOption || "zh";
   const local = (zh, en) => language() === "en" ? en : zh;
 
+  function StepBar({ labels, current, label }) {
+    return h("ol", { className: "wd-cm-steps", "aria-label": label }, labels.map((item, index) => {
+      const stepState = index < current ? "done" : index === current ? "current" : "todo";
+      return h("li", {
+        key: item,
+        className: "wd-cm-step",
+        "data-state": stepState,
+        "aria-current": stepState === "current" ? "step" : undefined,
+      },
+        h("span", { className: "wd-cm-step-index", "aria-hidden": "true" }, index < current ? "\u2713" : String(index + 1)),
+        h("span", null, item)
+      );
+    }));
+  }
+
+  class CommunityBoundary extends React.Component {
+    constructor(props) {
+      super(props);
+      this.state = { failed: false, generation: 0 };
+      this.retry = this.retry.bind(this);
+    }
+    static getDerivedStateFromError() {
+      return { failed: true };
+    }
+    componentDidCatch(error) {
+      try {
+        console.error("[whale-dream] community view failed:", error);
+      } catch {
+      }
+    }
+    retry() {
+      this.setState(previous => ({ failed: false, generation: previous.generation + 1 }));
+    }
+    render() {
+      if (this.state.failed) {
+        return h("div", { className: "wd-planet-view wd-cm-view", "data-wd-community-view": "" },
+          h("div", { className: "wd-cm-offline", role: "alert" },
+            h("span", { className: "wd-cm-offline-mark" }, h(Icon, { name: "globe", size: 26 })),
+            h("h1", null, local("\u661F\u7403\u754C\u9762\u9047\u5230\u95EE\u9898", "Planet hit a problem")),
+            h("p", null, local("\u5F53\u524D\u9875\u9762\u5DF2\u6682\u505C\uFF0C\u5176\u4ED6\u4F1A\u8BDD\u4E0E\u8BBE\u7F6E\u4E0D\u53D7\u5F71\u54CD\u3002", "This view paused; other conversations and settings are unaffected.")),
+            h("div", { className: "wd-cm-offline-actions" },
+              h("button", { type: "button", className: "wd-cm-btn wd-cm-btn-primary", onClick: this.retry },
+                h(Icon, { name: "spark", size: 14 }),
+                local("\u91CD\u65B0\u52A0\u8F7D\u661F\u7403", "Reload Planet")
+              )
+            )
+          )
+        );
+      }
+      return h(Fragment, { key: this.state.generation }, this.props.children);
+    }
+  }
+
+  class RecoveryBoundary extends React.Component {
+    constructor(props) {
+      super(props);
+      this.state = { failed: false };
+    }
+    static getDerivedStateFromError() {
+      return { failed: true };
+    }
+    componentDidCatch(error) {
+      try {
+        console.error("[whale-dream] recovery dialog failed:", error);
+      } catch {
+      }
+    }
+    render() {
+      if (!this.state.failed) return this.props.children;
+      return h("div", { className: "wd-cm-modal wd-cm-recovery-modal", role: "dialog", "aria-modal": "true" },
+        h("div", { className: "wd-cm-modal-card wd-cm-password-card" },
+          h("div", { className: "wd-cm-modal-head" },
+            h("div", null,
+              h("h2", null, local("\u627E\u56DE\u5BC6\u7801\u6682\u4E0D\u53EF\u7528", "Reset is unavailable")),
+              h("p", null, local("\u5F39\u7A97\u9047\u5230\u95EE\u9898\uFF0C\u8BF7\u5173\u95ED\u540E\u91CD\u8BD5\u3002", "The reset dialog hit a problem. Close it and try again."))
+            ),
+            h("button", { type: "button", className: "wd-cm-close", onClick: this.props.onClose, "aria-label": local("\u5173\u95ED", "Close") }, h(Icon, { name: "close", size: 16 }))
+          ),
+          h("div", { className: "wd-cm-modal-body" },
+            h("button", { type: "button", className: "wd-cm-btn wd-cm-btn-primary", onClick: this.props.onClose }, local("\u5173\u95ED", "Close"))
+          )
+        )
+      );
+    }
+  }
+
   const ICON_PATHS = {
     home: "m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm6 12v-9h6v9",
     heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 1 0-7.8 7.8L12 21.2l8.8-8.8a5.5 5.5 0 0 0 0-7.8Z",
@@ -1207,9 +1299,9 @@ export function installCommunity(ctx, React, options = {}) {
         aria-hidden="true"
       >
         <span className="wd-cm-avatar-picture">
-          {photo ? <img src={source} alt="" onError={() => setFailed(source)} /> : avatarText(person.nickname)}
+          {photo ? <img src={source} alt="" decoding="async" onError={() => setFailed(source)} /> : avatarText(person.nickname)}
         </span>
-        {frame ? <img className="wd-cm-avatar-frame" src={profileAsset(frame, "frame-still.png")} alt="" /> : null}
+        {frame ? <img className="wd-cm-avatar-frame" src={profileAsset(frame, "frame-still.png")} alt="" decoding="async" /> : null}
       </span>
     );
   }
@@ -1228,7 +1320,7 @@ export function installCommunity(ctx, React, options = {}) {
         }}
         aria-hidden="true"
       >
-        {board.icon ? <img className="wd-cm-board-img" src={board.icon} alt="" /> : board.glyph}
+        {board.icon ? <img className="wd-cm-board-img" src={board.icon} alt="" decoding="async" /> : board.glyph}
       </span>
     );
   }
@@ -1496,6 +1588,11 @@ export function installCommunity(ctx, React, options = {}) {
             </button>
           </div>
           <div className="wd-cm-modal-body">
+            <StepBar
+              labels={[local("邮箱", "Email"), local("验证码或链接", "Code or link"), local("完成", "Done")]}
+              current={step === "email" ? 0 : step === "code" ? 1 : 2}
+              label={local("找回密码步骤", "Reset steps")}
+            />
             {step === "email" ? (
               <>
                 <label className="wd-cm-field">
@@ -1614,6 +1711,7 @@ export function installCommunity(ctx, React, options = {}) {
     const [showPassword, setShowPassword] = useState(false);
     const [nickname, setNickname] = useState((pending && pending.nickname) || "");
     const [error, setError] = useState("");
+    const [duplicateEmail, setDuplicateEmail] = useState("");
     const [notice, setNotice] = useState(initialNotice);
     const [busy, setBusy] = useState(false);
     const [recovering, setRecovering] = useState(false);
@@ -1645,6 +1743,7 @@ export function installCommunity(ctx, React, options = {}) {
       setShowPassword(false);
       setError("");
       setNotice("");
+      setDuplicateEmail("");
     }
 
     function backToSignupForm() {
@@ -1801,7 +1900,12 @@ export function installCommunity(ctx, React, options = {}) {
           "Code sent to " + address + ". Enter the code from the email; check spam if needed."
         ));
       } catch (failure) {
-        setError(friendlyError(failure));
+        if (isDuplicateEmail(failure)) {
+          setDuplicateEmail(address);
+          setError(local("该邮箱已注册，请直接登录。", "This email is already registered. Sign in instead."));
+        } else {
+          setError(friendlyError(failure));
+        }
       } finally {
         setBusy(false);
       }
@@ -1904,6 +2008,20 @@ export function installCommunity(ctx, React, options = {}) {
                   </button>
                 ))}
               </div>
+            ) : null}
+            {registerMode ? (
+              <StepBar
+                labels={[local("邮箱与密码", "Email & password"), local("验证码", "Code"), local("进入星球", "Enter")]}
+                current={signupStep === "verify" ? 1 : 0}
+                label={local("注册步骤", "Signup steps")}
+              />
+            ) : null}
+            {setupMode ? (
+              <StepBar
+                labels={[local("登录", "Sign in"), local("昵称", "Nickname"), local("进入星球", "Enter")]}
+                current={1}
+                label={local("绑定步骤", "Binding steps")}
+              />
             ) : null}
             {notice ? (
               <div className="wd-cm-gate-notice" role="status">
@@ -2026,7 +2144,16 @@ export function installCommunity(ctx, React, options = {}) {
                   <small>{local("密码由密码管理器保存", "Passwords are saved by your password manager")}</small>
                 </label>
               ) : null}
-              {error ? <p className="wd-cm-error" role="alert">{error}</p> : null}
+              {error ? (
+                <div className="wd-cm-error" role="alert">
+                  <span>{error}</span>
+                  {duplicateEmail ? (
+                    <button type="button" className="wd-cm-link-btn" onClick={() => switchMode("login")}>
+                      {local("去登录", "Go to sign in")}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <button type="submit" className="wd-cm-btn wd-cm-btn-primary wd-cm-gate-submit" disabled={busy}>
                 {submitLabel}
                 <Icon name="chevronRight" size={15} />
@@ -2041,7 +2168,11 @@ export function installCommunity(ctx, React, options = {}) {
             </div>
           </section>
         </div>
-        {recovering ? <RecoveryDialog initialEmail={email} onClose={() => setRecovering(false)} /> : null}
+        {recovering ? (
+          <RecoveryBoundary onClose={() => setRecovering(false)}>
+            <RecoveryDialog initialEmail={email} onClose={() => setRecovering(false)} />
+          </RecoveryBoundary>
+        ) : null}
       </div>
     );
   }
@@ -2157,6 +2288,11 @@ export function installCommunity(ctx, React, options = {}) {
             <button type="button" className="wd-cm-btn wd-cm-btn-primary" onClick={onCompose}>
               <Icon name="plus" size={15} />{local("发一篇帖子", "New post")}
             </button>
+          </div>
+          <div className="wd-cm-today" aria-label={local("今日氛围", "Today's atmosphere")}>
+            <span className="wd-cm-today-dot" aria-hidden="true" />
+            <span>{local("今日氛围", "Today's atmosphere")}</span>
+            <small>{local("跟随当前主题色", "Follows your current theme")}</small>
           </div>
         </div>
       </section>
@@ -2921,6 +3057,7 @@ export function installCommunity(ctx, React, options = {}) {
     const fileRef = useRef(null);
     const editing = Boolean(initial?.id);
     const board = boardOf(boardId);
+    const incomplete = Array.from(title.trim()).length < 2 || !body.trim();
 
     async function handleFiles(fileList) {
       const files = Array.from(fileList || []);
@@ -3093,10 +3230,10 @@ export function installCommunity(ctx, React, options = {}) {
             {error ? <p className="wd-cm-error" role="alert">{error}</p> : null}
           </div>
           <div className="wd-cm-modal-foot">
-            <span className="wd-cm-hint">{local("图片会在本地压缩后上传到云端，单张不超过 5MB。", "Images are compressed and uploaded to the cloud, 5MB each.")}</span>
+            <span className="wd-cm-hint">{incomplete ? local("填写标题（至少 2 个字符）和正文后才能发布。", "Add a title (2+ characters) and body before publishing.") : local("图片会在本地压缩后上传到云端，单张不超过 5MB。", "Images are compressed and uploaded to the cloud, 5MB each.")}</span>
             <div className="wd-cm-modal-buttons">
               <button type="button" className="wd-cm-btn wd-cm-btn-soft" onClick={onClose}>{local("取消", "Cancel")}</button>
-              <button type="submit" className="wd-cm-btn wd-cm-btn-primary" disabled={busy || uploading}>
+              <button type="submit" className="wd-cm-btn wd-cm-btn-primary" disabled={busy || uploading || incomplete}>
                 {busy ? local("发布中…", "Publishing…") : editing ? local("保存修改", "Save") : local("发布", "Publish")}
               </button>
             </div>
@@ -4277,6 +4414,9 @@ export function installCommunity(ctx, React, options = {}) {
 .wd-cm-hero-title{margin:5px 0 5px;font-size:22px;line-height:1.35;font-weight:780;letter-spacing:.01em;color:#f4f9ff}
 .wd-cm-hero-text{margin:0;max-width:480px;font-size:12px;line-height:1.7;color:var(--wd-cm-muted)}
 .wd-cm-hero-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px}
+.wd-cm-today{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:5px 10px;border:1px solid color-mix(in srgb,var(--wd-accent,var(--dsw-alias-state-business-primary,#8d9efc)) 30%,transparent);border-radius:99px;background:color-mix(in srgb,var(--wd-accent,var(--dsw-alias-state-business-primary,#8d9efc)) 7%,transparent);color:var(--wd-cm-dim);font-size:10px}
+.wd-cm-today-dot{width:7px;height:7px;border-radius:50%;background:var(--wd-accent,var(--dsw-alias-state-business-primary,#8d9efc));box-shadow:0 0 0 4px color-mix(in srgb,var(--wd-accent,var(--dsw-alias-state-business-primary,#8d9efc)) 12%,transparent)}
+.wd-cm-today small{font-size:9px;opacity:.8}
 .wd-cm-hero-stats{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:14px;font-size:10.5px;color:var(--wd-cm-dim)}
 .wd-cm-hero-stats b{color:#e4efff;font-weight:700;font-variant-numeric:tabular-nums}
 .wd-cm-hero-orbit{position:relative;flex:none;width:170px;height:130px;pointer-events:none}
@@ -4766,6 +4906,16 @@ export function installCommunity(ctx, React, options = {}) {
 .wd-cm-gate-offline-body p{margin:2px 0 5px;font-size:10.5px;line-height:1.55;color:#a06a2c}
 .wd-cm-gate-offline .wd-cm-link-btn{color:#a55a0a;font-size:10.5px}
 .wd-cm-gate-offline .wd-cm-link-btn:hover{color:#7d4204}
+.wd-cm-steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:10px 0 0;padding:0}
+.wd-cm-step{display:flex;align-items:center;gap:5px;font-size:10px;color:#8a90a3;min-width:0}
+.wd-cm-step+.wd-cm-step::before{content:"";width:12px;height:1px;background:#d9dce6;margin-right:1px}
+.wd-cm-step-index{display:grid;place-items:center;width:16px;height:16px;flex:none;border-radius:50%;border:1px solid #d9dce6;font-size:9px;font-weight:600;color:#9aa0b2}
+.wd-cm-step[data-state=current]{color:#2f4a8a;font-weight:600}
+.wd-cm-step[data-state=current] .wd-cm-step-index{border-color:#4d6bfe;background:#4d6bfe;color:#fff}
+.wd-cm-step[data-state=done]{color:#5f8a6a}
+.wd-cm-step[data-state=done] .wd-cm-step-index{border-color:#9fc6a8;background:#eef7f0;color:#4c7d58}
+.wd-cm-error{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.wd-cm-error .wd-cm-link-btn{font-size:10.5px}
 `;
 
   const sheet = Object.assign(document.createElement("style"), { textContent: `${styles}\n${planetStyles}` });
@@ -4777,7 +4927,7 @@ export function installCommunity(ctx, React, options = {}) {
     id: "planet",
     order: 15,
     label: () => local("星球", "Planet"),
-  }, CommunityView));
+  }, (props) => h(CommunityBoundary, null, h(CommunityView, props))));
 
   // 启动时后台校验登录并预热侧边栏身份，避免打开星球加载时跳回原生。
   refreshCommunityIdentityInBackground();

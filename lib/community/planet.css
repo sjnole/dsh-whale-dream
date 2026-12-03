@@ -433,3 +433,153 @@
   border-color: #e2e5ee;
 }
 .wd-cm-comments-panel .wd-cm-comment-body { color: var(--wd-cm-muted); }
+
+/* Follow the active Dream Skin theme instead of a fixed light palette. */
+.wd-cm-view {
+  background: transparent;
+}
+.wd-cm-shell {
+  --wd-cm-ink: var(--wd-palette-text, var(--dsw-alias-label-primary, #182238));
+  --wd-cm-muted: var(--wd-palette-muted, var(--dsw-alias-label-secondary, #414d65));
+  --wd-cm-dim: color-mix(in srgb, var(--wd-cm-muted) 72%, var(--wd-cm-ink));
+  --wd-cm-line: var(--wd-palette-border, var(--dsw-alias-border-l1, #dce1ec));
+  --wd-cm-line-strong: color-mix(in srgb, var(--wd-cm-ink) 26%, transparent);
+  --wd-cm-panel: var(--wd-palette-popup, var(--dsw-alias-bg-layer-1, #fff));
+  --wd-cm-panel-solid: var(--wd-palette-popup, var(--dsw-alias-bg-layer-1, #fff));
+  --wd-cm-accent: var(--wd-palette-accent, var(--dsw-alias-state-business-primary, #513bbf));
+  --wd-cm-accent-2: color-mix(in srgb, var(--wd-cm-accent) 58%, var(--wd-cm-ink));
+  --wd-cm-warm: color-mix(in srgb, #d19a2e 70%, var(--wd-cm-ink));
+  --wd-cm-danger: color-mix(in srgb, #d14a6b 72%, var(--wd-cm-ink));
+  --wd-cm-ok: color-mix(in srgb, #2f9e6a 70%, var(--wd-cm-ink));
+  background:
+    radial-gradient(980px 62% at 80% -12%,
+      color-mix(in srgb, var(--wd-palette-accent, #8d9efc) 10%, transparent), transparent 62%),
+    radial-gradient(760px 52% at 4% 112%,
+      color-mix(in srgb, var(--wd-palette-accent, #8d9efc) 8%, transparent), transparent 60%),
+    color-mix(in srgb, var(--wd-palette-page, var(--dsw-alias-bg-base, #f4f6fb)) 82%, transparent);
+  color-scheme: inherit;
+}
+.wd-cm-shell .wd-cm-topbar,
+.wd-cm-shell .wd-cm-rail-left {
+  background: color-mix(in srgb, var(--wd-palette-sidebar, var(--dsw-alias-bg-layer-1, #fff)) 88%, transparent);
+  border-color: var(--wd-cm-line);
+  backdrop-filter: blur(10px);
+}
+html[data-dsh-dream-skin-performance] .wd-cm-shell .wd-cm-topbar,
+html[data-dsh-dream-skin-performance] .wd-cm-shell .wd-cm-rail-left {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.wd-cm-shell .wd-cm-main { background: transparent; }
+.wd-cm-shell .wd-cm-strip-board { background: var(--wd-cm-panel); }
+.wd-cm-shell .wd-cm-nav,
+.wd-cm-shell .wd-cm-mobilenav {
+  background: color-mix(in srgb, var(--wd-cm-panel) 80%, var(--wd-cm-line));
+}
+.wd-cm-shell .wd-cm-demo {
+  color: var(--wd-cm-accent);
+  background: color-mix(in srgb, var(--wd-cm-accent) 12%, var(--wd-cm-panel));
+  border-color: color-mix(in srgb, var(--wd-cm-accent) 28%, var(--wd-cm-line));
+}
+.wd-cm-shell .wd-cm-nav-item.is-active,
+.wd-cm-shell .wd-cm-mobilenav-item.is-active {
+  color: var(--wd-palette-page, #fff);
+  background: var(--wd-cm-accent);
+}
+.wd-cm-shell :is(.wd-cm-board, .wd-cm-strip-board, .wd-cm-tab, .wd-cm-user).is-active {
+  color: var(--wd-cm-accent);
+  background: color-mix(in srgb, var(--wd-cm-accent) 13%, var(--wd-cm-panel));
+  border-color: color-mix(in srgb, var(--wd-cm-accent) 32%, var(--wd-cm-line));
+}
+.wd-cm-shell :is(.wd-cm-post, .wd-cm-post:hover, .wd-cm-post.is-pinned, .wd-cm-detail-main,
+    .wd-cm-comments-panel, .wd-cm-empty-card, .wd-cm-board-hero, .wd-cm-profile-hero:not(.has-theme-scene)) {
+  background: var(--wd-cm-panel);
+  border-color: var(--wd-cm-line);
+  color: var(--wd-cm-ink);
+  box-shadow: 0 2px 9px color-mix(in srgb, var(--wd-cm-ink) 6%, transparent);
+}
+.wd-cm-shell .wd-cm-post.is-pinned {
+  background: color-mix(in srgb, var(--wd-cm-accent) 5%, var(--wd-cm-panel));
+}
+.wd-cm-shell :is(.wd-cm-tabs, .wd-cm-profile-tabs, .wd-cm-board-option, .wd-cm-drop) {
+  background: color-mix(in srgb, var(--wd-cm-panel) 72%, var(--wd-cm-line));
+}
+.wd-cm-shell :is(.wd-cm-input, .wd-cm-textarea) {
+  background: color-mix(in srgb, var(--wd-cm-panel) 94%, transparent);
+  border-color: var(--wd-cm-line-strong);
+  color: var(--wd-cm-ink);
+}
+.wd-cm-shell :is(.wd-cm-input, .wd-cm-textarea)::placeholder { color: var(--wd-cm-dim); }
+.wd-cm-shell :is(.wd-cm-input, .wd-cm-textarea):focus {
+  border-color: var(--wd-cm-accent);
+  outline-color: var(--wd-cm-accent);
+}
+.wd-cm-shell .wd-cm-btn-primary {
+  background: var(--wd-cm-accent);
+  color: var(--wd-palette-page, #fff);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--wd-cm-accent) 26%, transparent);
+}
+.wd-cm-shell .wd-cm-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--wd-cm-accent) 82%, var(--wd-cm-ink));
+}
+.wd-cm-shell .wd-cm-toast {
+  background: var(--wd-cm-panel);
+  color: var(--wd-cm-ink);
+  border-color: var(--wd-cm-line);
+}
+.wd-cm-shell .wd-cm-overview-stats div {
+  background: color-mix(in srgb, var(--wd-cm-panel) 72%, var(--wd-cm-line));
+}
+.wd-cm-shell :is(.wd-cm-media-item, .wd-cm-media.is-full:not(.is-single) .wd-cm-media-item, .wd-cm-thumb) {
+  background: color-mix(in srgb, var(--wd-cm-line) 26%, var(--wd-cm-panel));
+}
+.wd-cm-shell .wd-cm-board-option.is-active {
+  color: var(--wd-cm-accent);
+  background: color-mix(in srgb, var(--wd-cm-accent) 13%, var(--wd-cm-panel));
+  border-color: var(--wd-cm-accent);
+}
+.wd-cm-shell .wd-cm-board-option-check {
+  color: var(--wd-palette-page, #fff);
+  background: var(--wd-cm-accent);
+}
+.wd-cm-shell .wd-cm-hero {
+  background-color: var(--wd-palette-page, #07152d);
+  background-image:
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--wd-palette-page, #040c1c) 94%, transparent) 0%,
+      color-mix(in srgb, var(--wd-palette-page, #040c1c) 80%, transparent) 44%,
+      color-mix(in srgb, var(--wd-palette-page, #040c1c) 42%, transparent) 82%),
+    url("/plugins/dsh-whale-dream/assets/planet-hero.webp");
+}
+.wd-cm-shell .wd-cm-hero-kicker { color: var(--wd-cm-accent); }
+.wd-cm-shell .wd-cm-hero-title { color: var(--wd-cm-ink); }
+.wd-cm-shell .wd-cm-hero-text { color: var(--wd-cm-muted); }
+.wd-cm-shell .wd-cm-hero-stats b { color: var(--wd-cm-ink); }
+.wd-cm-shell .wd-cm-link-btn:hover {
+  color: color-mix(in srgb, var(--wd-cm-accent) 78%, var(--wd-cm-ink));
+}
+.wd-cm-comments-panel {
+  background: var(--wd-cm-panel) !important;
+  color: var(--wd-cm-ink);
+}
+.wd-cm-comments-panel .wd-cm-hint,
+.wd-cm-comments-panel .wd-cm-empty { color: var(--wd-cm-dim); }
+.wd-cm-comments-panel .wd-cm-comments-count {
+  color: var(--wd-cm-muted);
+  background: color-mix(in srgb, var(--wd-cm-line) 42%, transparent);
+}
+.wd-cm-comments-panel .wd-cm-empty-icon {
+  color: var(--wd-cm-accent);
+  background: color-mix(in srgb, var(--wd-cm-accent) 10%, var(--wd-cm-panel));
+  border-color: var(--wd-cm-line);
+}
+.wd-cm-view .wd-cm-boot {
+  background: radial-gradient(ellipse at 50% 44%,
+    color-mix(in srgb, var(--wd-palette-accent, #513bbf) 12%, var(--wd-palette-page, #f4f6fb)),
+    var(--wd-palette-page, #f4f6fb) 60%);
+  color: var(--wd-palette-muted, var(--dsw-alias-label-secondary, #414d65));
+}
+.wd-cm-boot .wd-cm-mark.is-large {
+  background: color-mix(in srgb, var(--wd-palette-accent, #513bbf) 12%, var(--wd-palette-page, #fff));
+  box-shadow: 0 7px 24px color-mix(in srgb, var(--dsw-alias-label-primary, #182238) 10%, transparent);
+}

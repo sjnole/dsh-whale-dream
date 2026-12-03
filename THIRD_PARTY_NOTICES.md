@@ -19,6 +19,8 @@ Whale Dream is a custom integration, not an official update from DSH, Dream Skin
 | Geist Mono subset | https://github.com/vercel/geist-font / `742b08235ce818c6c464c1323087ea38a1241ff1` | SIL OFL 1.1; assets/fonts/OFL-Geist.txt. |
 | Source Han Serif subset | https://github.com/adobe-fonts/source-han-serif / `7889f11bf31170b5d092a083b357c8c8130f89e0` | SIL OFL 1.1; assets/fonts/OFL-SourceHanSerif.txt. |
 | DSH QA structure and CSS | https://github.com/deepseek-ai/deepseek-harness / tag `dsh-v0.2.2-rc.3`, commit `38a6a5c965aa99ab525161efb7cc5cf1fe62fced` | Source distribution only; full upstream MIT terms and CSS hashes retained under qa/. |
+| thinking-orbs 0.3.2 | https://libraries.dev/orbs / https://github.com/Jakubantalik/Libraries.dev | MIT; copyright (c) Jakub Antalik. The dotted AI orb canvas and its nine states are bundled into `lib/client.js`; full terms at `licenses/thinking-orbs-LICENSE`. |
+| orbkit SHDR shader orbs | https://orbkit.zzzzshawn.cloud/ / https://github.com/zzzzshawn/orbkit | Runtime MIT; see `licenses/orbkit-LICENSE`. Nineteen shader orbs are ported from XorDev (https://x.com/XorDev) with permission under **non-commercial use only, with attribution**: see `licenses/orbkit-SHADERS-LICENSE.md`, `licenses/orbkit-CREDITS.md`, and the notice retained at the top of every `lib/orbkit/shdr-*.tsx`. |
 
 The original ASCII Whales notices are preserved without omission in
 `licenses/dsh-ascii-whales-NOTICES.md`; that document is part of this package.

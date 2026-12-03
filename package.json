@@ -1,6 +1,6 @@
 {
     "name":  "dsh-whale-dream",
-    "version":  "1.5.13",
+    "version":  "1.9.5",
     "description":  "鲸梦：主题、动态外观、启动屏、推理圆环、信息栏和实况窗。",
     "type":  "module",
     "license":  "SEE LICENSE IN LICENSE",
@@ -88,6 +88,7 @@
                                                }
                              },
     "devDependencies":  {
+                            "@napi-rs/canvas":  "^0.1.60",
                             "@types/node":  "^22.0.0",
                             "@types/react":  "^18.3.0",
                             "@types/react-dom":  "^18.3.0",
@@ -95,8 +96,8 @@
                             "jsdom":  "^26.1.0",
                             "react":  "^18.3.1",
                             "react-dom":  "^18.3.1",
-                            "typescript":  "^5.7.0",
-                            "@napi-rs/canvas":  "^0.1.60"
+                            "thinking-orbs":  "^0.3.2",
+                            "typescript":  "^5.7.0"
                         },
     "icon":  "./icon.svg",
     "repository":  {

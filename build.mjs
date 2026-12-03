@@ -15,6 +15,11 @@ base=base.replace(/var version = "\d+\.\d+\.\d+";/,'var version = '+JSON.stringi
 base=base.replace('return { version, ocean: activeBackground?.diagnostics?.() ?? null };','return { version, ocean: activeBackground?.diagnostics?.() ?? null, profile: window.__WD_PROFILE_DIAGNOSTICS__?.() ?? null };');
 const compiled=await esbuild.build({entryPoints:[join(root,'lib/profile/client-runtime.js')],bundle:true,format:'iife',globalName:'WDProfile',platform:'browser',target:['chrome110','safari16.4'],write:false,legalComments:'inline',minify:true});
 const community=await esbuild.build({entryPoints:[join(root,'lib/community/client-runtime.jsx')],bundle:true,format:'iife',globalName:'WDCommunity',platform:'browser',target:['chrome110','safari16.4'],write:false,legalComments:'inline',minify:true,loader:{'.jsx':'jsx','.css':'text'},jsxFactory:'h',jsxFragment:'Fragment'});
+const orb=await esbuild.build({entryPoints:[join(root,'lib/orb/entry.js')],bundle:true,format:'cjs',platform:'browser',target:['chrome110','safari16.4'],external:['react','react/jsx-runtime'],write:false,legalComments:'inline',minify:true,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
+const orbCode='/* Whale Dream AI orbs — thinking-orbs 0.3.2 (MIT, Jakub Antalik); orbkit (MIT runtime; SHDR shaders by XorDev, non-commercial with attribution) */\nvar WDOrb=(function(require){var module={exports:{}};var exports=module.exports;\n'+orb.outputFiles[0].text+'\nreturn module.exports;})(require);\n';
+const factoryAnchor='factory:(require)=>{var module={exports:{}};var exports=module.exports;\n"use strict";';
+if(base.split(factoryAnchor).length!==2)throw Error('Client module factory anchor is missing or ambiguous.');
+base=base.replace(factoryAnchor,factoryAnchor+'\n'+orbCode);
 const minifiedBase=await esbuild.transform(base,{minifyWhitespace:true,minifySyntax:true,minifyIdentifiers:false,legalComments:'inline',target:['chrome110','safari16.4']});
 const code='/* Whale Dream community integration '+pkg.version+' — rebuild with npm run build. */\n'+community.outputFiles[0].text+'\n/* Whale Dream profile integration '+pkg.version+' — rebuild with npm run build. */\n'+compiled.outputFiles[0].text+'\n'+minifiedBase.code;
 await writeFile(join(root,'lib/client.js'),code);
