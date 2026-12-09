@@ -921,6 +921,88 @@ async function prepareImages(images) {
   return entries;
 }
 
+// 设置页「个人资料」使用：不依赖星球视图是否打开。
+async function loadCommunityProfileForSettings() {
+  try {
+    if (!readAuth()) return null;
+    const auth = await restoreAuth();
+    if (!auth) return null;
+    const profile = await fetchProfile();
+    return profile ? profileToSession(profile) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveCommunityProfileForSettings(draft) {
+  if (!readAuth()) throw new CloudError("not_authenticated", 401, "not_authenticated");
+  const auth = await restoreAuth();
+  if (!auth) throw new CloudError("not_authenticated", 401, "not_authenticated");
+  const profile = await fetchProfile();
+  if (!profile) throw new CloudError("not_authenticated", 401, "not_authenticated");
+  const updated = await updateCloudProfile(profileToSession(profile), draft);
+  // 先清掉本地待同步标记，再广播身份，避免广播触发重复的本地补推。
+  try {
+    const store = window.__WD_PROFILE__?.store;
+    if (store?.readProfile && store?.commit) {
+      store.commit({ ...store.readProfile(), displayName: (updated.nickname || "").trim(), avatar: "", identityDirty: false });
+    }
+  } catch {
+  }
+  try {
+    const nickname = (updated.nickname || "").trim();
+    if (nickname) {
+      const identity = { nickname, avatarUrl: updated.avatarPath ? publicMediaUrl(updated.avatarPath) : "" };
+      window.__WD_COMMUNITY_IDENTITY__ = identity;
+      writeJson(IDENTITY_KEY, identity);
+      window.dispatchEvent(new Event("wd-community-identity-change"));
+    }
+  } catch {
+    /* 身份缓存不可写时忽略，云端资料已保存 */
+  }
+  return updated;
+}
+
+let dirtySyncPromise = null;
+// 本地先保存的昵称/头像：登录星球后补推到云端（本地优先，登录后自动同步）。
+async function syncDirtyLocalProfile() {
+  if (dirtySyncPromise) return dirtySyncPromise;
+  dirtySyncPromise = (async () => {
+    try {
+      const store = window.__WD_PROFILE__?.store;
+      const local = store?.readProfile?.();
+      if (!local || local.identityDirty !== true) return null;
+      const nickname = String(local.displayName || "").trim();
+      const length = Array.from(nickname).length;
+      if (length < 2 || length > 16) return null;
+      const auth = await restoreAuth();
+      if (!auth) return null;
+      const profile = await fetchProfile();
+      if (!profile) return null;
+      const preview = /^data:image\//i.test(local.avatar || "") ? local.avatar : "";
+      const updated = await updateCloudProfile(profileToSession(profile), { nickname, preview });
+      try {
+        store.commit({ ...store.readProfile(), displayName: (updated.nickname || nickname).trim(), avatar: "", identityDirty: false });
+      } catch {
+      }
+      try {
+        const nextNickname = (updated.nickname || nickname).trim();
+        const identity = { nickname: nextNickname, avatarUrl: updated.avatarPath ? publicMediaUrl(updated.avatarPath) : "" };
+        window.__WD_COMMUNITY_IDENTITY__ = identity;
+        writeJson(IDENTITY_KEY, identity);
+        window.dispatchEvent(new Event("wd-community-identity-change"));
+      } catch {
+      }
+      return updated;
+    } catch {
+      return null;
+    } finally {
+      dirtySyncPromise = null;
+    }
+  })();
+  return dirtySyncPromise;
+}
+
 async function deleteStorage(paths) {
   if (!paths.length || !authSession) return;
   try {
@@ -2267,7 +2349,7 @@ export function installCommunity(ctx, React, options = {}) {
           <h2>{local("星球公告", "Announcements")}</h2>
           <ul className="wd-cm-announce">{ANNOUNCEMENTS.map(text => <li key={text}>{text}</li>)}</ul>
         </section>
-        <details className="wd-cm-side-card">
+        <details className="wd-cm-side-card" open>
           <summary>{local("星球守则", "Planet rules")}</summary>
           <ul className="wd-cm-rules">{RULES.map(text => <li key={text}>{text}</li>)}</ul>
         </details>
@@ -3340,71 +3422,8 @@ export function installCommunity(ctx, React, options = {}) {
     );
   }
 
-  function ProfileEditor({ session, frameId, onSave, onClose }) {
-    const [draft, setDraft] = useState(() => ({ ...session, preview: "" }));
-    const [status, setStatus] = useState("");
-    const [busy, setBusy] = useState(false);
-    const fileInput = useRef(null);
-    const localProfile = window.__WD_PROFILE__;
-    const change = patch => setDraft(value => ({ ...value, ...patch }));
-
-    async function pickAvatar(event) {
-      const file = event.target.files?.[0];
-      event.target.value = "";
-      if (!file || !localProfile?.prepareAvatar) return;
-      setBusy(true);
-      setStatus("");
-      try {
-        change({ preview: await localProfile.prepareAvatar(file) });
-      } catch (error) {
-        setStatus(error.message || local("无法读取头像。", "Could not read avatar."));
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    async function submit(event) {
-      event.preventDefault();
-      setBusy(true);
-      setStatus("");
-      try {
-        await onSave(draft);
-        onClose();
-      } catch (error) {
-        setStatus(error.code === "profile_not_saved"
-          ? local("资料未保存，请重新登录后重试。", "Profile was not saved. Sign in again and retry.")
-          : friendlyError(error));
-      } finally {
-        setBusy(false);
-      }
-    }
-
-    return (
-      <form className="wd-cm-panel wd-cm-profile-editor" onSubmit={submit}>
-        <div className="wd-cm-profile-editor-preview">
-          <Avatar person={{ ...draft, frameId, color: colorFor(draft.nickname) }} preview={draft.preview} size={76} />
-          <div className="wd-cm-profile-editor-actions">
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={pickAvatar} />
-            <button type="button" className="wd-cm-btn" disabled={busy || !localProfile?.prepareAvatar} onClick={() => fileInput.current?.click()}>{local("更换头像", "Change avatar")}</button>
-          </div>
-        </div>
-        <p className="wd-cm-field-hint">{local("保存后，昵称和头像会公开显示在星球帖子和评论中。", "Your saved nickname and avatar appear publicly on Planet posts and comments.")}</p>
-        <label className="wd-cm-field">
-          <span>{local("昵称", "Nickname")}</span>
-          <input className="wd-cm-input" autoFocus value={draft.nickname} required maxLength={32} disabled={busy} onChange={event => change({ nickname: event.target.value })} />
-        </label>
-        {status ? <p className="wd-cm-error" role="alert">{status}</p> : null}
-        <div className="wd-cm-profile-editor-actions">
-          <button type="submit" className="wd-cm-btn wd-cm-btn-primary" disabled={busy}>{busy ? local("处理中…", "Working…") : local("保存个人资料", "Save profile")}</button>
-          <button type="button" className="wd-cm-btn" disabled={busy} onClick={onClose}>{local("取消", "Cancel")}</button>
-        </div>
-      </form>
-    );
-  }
-
-  function ProfilePage({ session, store, now, myCommentCount, onOpenPost, onLogout, onBoard, onBack, onSaveProfile }) {
+  function ProfilePage({ session, store, now, myCommentCount, onOpenPost, onLogout, onBoard, onBack }) {
     const [section, setSection] = useState("posts");
-    const [editing, setEditing] = useState(false);
     const [passwordOpen, setPasswordOpen] = useState(false);
     const [frameId, setFrameId] = useState(currentThemeFrame);
     useEffect(() => {
@@ -3471,9 +3490,6 @@ export function installCommunity(ctx, React, options = {}) {
             </p>
           </div>
           <div className="wd-cm-profile-actions">
-            <button type="button" className="wd-cm-btn" aria-expanded={editing} onClick={() => setEditing(true)} disabled={editing}>
-              <Icon name="edit" size={14} />{local("编辑个人资料", "Edit profile")}
-            </button>
             <button type="button" className="wd-cm-btn wd-cm-btn-ghost" onClick={() => setPasswordOpen(true)}>
               <Icon name="lock" size={14} />{local("修改密码", "Change password")}
             </button>
@@ -3482,7 +3498,6 @@ export function installCommunity(ctx, React, options = {}) {
             </button>
           </div>
         </section>
-        {editing ? <ProfileEditor session={session} frameId={frameId} onSave={onSaveProfile} onClose={() => setEditing(false)} /> : null}
         {passwordOpen ? <PasswordEditor onClose={() => setPasswordOpen(false)} /> : null}
         <div className="wd-cm-stat-grid">
           {[
@@ -3892,25 +3907,6 @@ export function installCommunity(ctx, React, options = {}) {
       }
     }
 
-    async function saveProfile(draft) {
-      if (!session) return;
-      const updated = await updateCloudProfile(session, draft);
-      if (!aliveRef.current) return;
-      const refreshAuthor = author => author?.uid === updated.uid
-        ? { ...author, nickname: updated.nickname, avatarPath: updated.avatarPath, color: updated.color }
-        : author;
-      setState(previous => previous.session?.uid !== updated.uid ? previous : ({
-        ...previous,
-        session: updated,
-        posts: previous.posts.map(post => ({
-          ...post,
-          author: refreshAuthor(post.author),
-          comments: post.comments.map(comment => ({ ...comment, author: refreshAuthor(comment.author) })),
-        })),
-      }));
-      notify(local("个人资料已保存", "Profile saved"));
-    }
-
     async function createPost(payload) {
       if (!session) return;
       const { id, snapshotSaved } = await cloudCreatePost(session, payload);
@@ -4281,7 +4277,6 @@ export function installCommunity(ctx, React, options = {}) {
                     onLogout={logout}
                     onBoard={id => selectBoard(id)}
                     onBack={selectAllBoards}
-                    onSaveProfile={saveProfile}
                   />
                 ) : null}
                 {route.name === "post" ? postView : null}
@@ -4932,12 +4927,27 @@ export function installCommunity(ctx, React, options = {}) {
   // 启动时后台校验登录并预热侧边栏身份，避免打开星球加载时跳回原生。
   refreshCommunityIdentityInBackground();
 
+  // 「鲸梦主题 → 个人资料」设置页复用同一套云端资料读写。
+  const settingsBridge = {
+    loadProfile: loadCommunityProfileForSettings,
+    saveProfile: saveCommunityProfileForSettings,
+    syncLocal: syncDirtyLocalProfile,
+  };
+  try {
+    window.__WD_COMMUNITY_SETTINGS__ = settingsBridge;
+  } catch {
+  }
+
   return {
     dispose() {
       try {
         if (typeof removeView === "function") removeView();
       } catch (error) {
         /* 宿主已经回收插槽时忽略 */
+      }
+      try {
+        if (window.__WD_COMMUNITY_SETTINGS__ === settingsBridge) delete window.__WD_COMMUNITY_SETTINGS__;
+      } catch {
       }
       sheet.remove();
     },
