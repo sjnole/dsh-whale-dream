@@ -1,7 +1,7 @@
 {
     "name":  "dsh-whale-dream",
-    "version":  "1.10.0",
-    "description":  "鲸梦：主题、动态外观、启动屏、推理圆环、信息栏和实况窗。",
+    "version":  "1.20.1",
+    "description":  "鲸梦：星球社区、主题、动态外观、启动屏、推理圆环、信息栏和实况窗。",
     "type":  "module",
     "license":  "SEE LICENSE IN LICENSE",
     "main":  "lib/index.js",
@@ -26,6 +26,7 @@
                   "assets/fonts/README.md",
                   "vendor/ascii-kanji-sharks/LICENSE",
                   "docs",
+                  "!docs/design/**",
                   "vendor/sj-reasoning-ring/LICENSE",
                   "vendor/sj-reasoning-ring/THIRD_PARTY_NOTICES.md",
                   "vendor/sj-reasoning-ring/SOURCE.json",
@@ -68,11 +69,11 @@
     "scripts":  {
                     "build":  "node build.mjs",
                     "typecheck":  "tsc --noEmit",
-                    "test":  "node --test docs/qa/removal-0.8.71.mjs docs/qa/desktop-usage.mjs docs/qa/image-references.mjs docs/qa/planet-profile.mjs",
+                    "test":  "node --test docs/qa/removal-0.8.71.mjs docs/qa/desktop-usage.mjs docs/qa/image-references.mjs docs/qa/planet-profile.mjs docs/qa/streaming.mjs docs/qa/liveshare.mjs docs/qa/planet-publish.mjs docs/qa/planet-ui.mjs docs/qa/planet-visuals.mjs docs/qa/planet-drafts.mjs",
                     "check":  "npm run prepack \u0026\u0026 npm test",
                     "preview:build":  "node qa/build.mjs",
                     "preview":  "node qa/server.mjs",
-                    "prepack":  "node --check lib/index.js \u0026\u0026 node --check lib/client.js \u0026\u0026 node --check lib/attachment-references.js \u0026\u0026 node --check lib/attachment-composer.js \u0026\u0026 node --check lib/image-origins.js \u0026\u0026 node --check lib/session-files.js \u0026\u0026 node --check lib/file-history-browser.js \u0026\u0026 node --check lib/file-history-browser-formats.js \u0026\u0026 node --check lib/desktop-companion.js \u0026\u0026 node --check lib/companion-draft.js \u0026\u0026 node --check lib/companion-usage.js \u0026\u0026 node --check lib/companion-interaction.js \u0026\u0026 node --check lib/info/index.js \u0026\u0026 node --check lib/startup/boot.js \u0026\u0026 node --check lib/startup/host.mjs \u0026\u0026 node --check lib/startup/atlas.mjs",
+                    "prepack":  "node --check lib/index.js \u0026\u0026 node --check lib/client.js \u0026\u0026 node --check lib/attachment-references.js \u0026\u0026 node --check lib/attachment-composer.js \u0026\u0026 node --check lib/image-origins.js \u0026\u0026 node --check lib/session-files.js \u0026\u0026 node --check lib/file-history-browser.js \u0026\u0026 node --check lib/file-history-browser-formats.js \u0026\u0026 node --check lib/desktop-companion.js \u0026\u0026 node --check lib/companion-draft.js \u0026\u0026 node --check lib/companion-usage.js \u0026\u0026 node --check lib/companion-interaction.js \u0026\u0026 node --check lib/info/index.js \u0026\u0026 node --check lib/startup/boot.js \u0026\u0026 node --check lib/startup/host.mjs \u0026\u0026 node --check lib/startup/atlas.mjs \u0026\u0026 node --check lib/attachment-gallery.js \u0026\u0026 node --check lib/community/liveshare.js \u0026\u0026 node --check lib/community/share-network.js \u0026\u0026 node --check lib/community/mark-playback.js \u0026\u0026 node --check lib/community/post-publish.js \u0026\u0026 node --check lib/file-thumbnails.js \u0026\u0026 node --check lib/picture-scale.js \u0026\u0026 node --check lib/native-file-art.js \u0026\u0026 node --check lib/native-hints.js \u0026\u0026 node --check lib/community/discussion-state.js \u0026\u0026 node --check lib/community/discovery.js \u0026\u0026 node --check lib/community/post-draft.js \u0026\u0026 node --check lib/conversation-layout.js",
                     "preview:export":  "npm run preview:build \u0026\u0026 node qa/export-preview.mjs \u0026\u0026 node qa/export-performance-selftest.mjs"
                 },
     "peerDependencies":  {

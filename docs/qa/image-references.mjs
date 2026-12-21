@@ -90,7 +90,9 @@ test('a workspace switch preserves the exact draft image referenced by a chip', 
   assert.deepEqual(packet.items.map(({ kind, name, slot }) => ({ kind, name, slot })), [
     { kind: 'image', name: 'image.png', slot: 0 },
   ]);
-  assert.ok(f.sent[0].text.startsWith(`⟦图1·WD-${packet.batch}-1⟧`));
+  assert.ok(f.sent[0].text.startsWith('⟦图1⟧'));
+  assert.deepEqual(packet.refs, [{at:0,n:1}]);
+  assert.ok(!f.sent[0].text.split('附件对照')[0].includes(packet.batch));
 });
 
 test('two same-named images preserve the reference to the exact native send slot', async t => {
@@ -105,7 +107,8 @@ test('two same-named images preserve the reference to the exact native send slot
   assert.deepEqual(await f.submit(target, chip), { kind: 'success' });
   assert.deepEqual(f.sent[0].ids, [otherImageId, imageId]);
   const packet = JSON.parse(f.sent[0].text.match(/⟦WD-A1:(.+)⟧$/u)[1]);
-  const linkedNumber = Number(f.sent[0].text.match(/^⟦图(\d+)·WD-/u)[1]);
+  const linkedNumber = Number(f.sent[0].text.match(/^⟦图(\d+)⟧/u)[1]);
+  assert.deepEqual(packet.refs, [{at:0,n:linkedNumber}]);
   assert.equal(packet.items.find(item => item.number === linkedNumber).slot, 1);
 });
 
