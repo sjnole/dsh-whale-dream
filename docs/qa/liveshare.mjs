@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createLiveShareBridge,relayOrigin,ownShares,MAX_SHARE_AGE} from "../../lib/community/liveshare.js";
+import {canRecheckShare, shareView, watchShareResume, shareNetworkMessage} from "../../lib/community/share-network.js";
 const origin="https://relay.example.org";
 const cloudUrl="https://auth.example.org";
 const person={uid:"user",authUid:"login",status:"active"};
@@ -15,6 +16,7 @@ function setup(options={}) {
     testRelay: options.legacy ? undefined : async () => {
       calls.push("testRelay");
       if (options.probeChange !== undefined) saved=options.probeChange;
+      if (options.probeError) throw options.probeError;
       if (options.reject) return {ok:false};
       if (options.signoutDuringProbe) bridge.identify(null);
       return ok(options.probe || {ok:true,httpReachable:true,blocking:false});
@@ -27,12 +29,15 @@ function setup(options={}) {
     authId:()=>user,
     async api(path){
       calls.push("config");assert.ok(path.startsWith("/rest/v1/community_liveshare_service?"));
+      if (options.configError) throw options.configError;
       return options.empty?[]:[{relay_origin:options.url||origin}];
     },
     async fetcher(url,init){
       assert.equal(url,origin+"/__planet/service");
       assert.equal(init.credentials,"omit");assert.equal(init.headers,undefined);assert.equal(init.redirect,"error");
       calls.push("check");
+      if (options.pageError) throw options.pageError;
+      if (options.pageStatus) return {ok:false,status:options.pageStatus};
       if(options.change)saved=options.change;
       if(options.logout)bridge.identify(null);
       return {ok:true,json:async()=>({service:"whale-planet-liveshare",protocol:1,origin,membership:cloudUrl,ready:!options.offline})};
@@ -79,6 +84,106 @@ test("A renderer success alone cannot mark a blocked, changed or abandoned DSH r
     s.bridge.dispose();
   }
 });
+test("A failed setting lookup or page check does not blame the DSH connection",async()=>{
+  const interrupted = new DOMException("This operation was aborted","AbortError");
+  for(const [opts,phase] of [
+    [{configError:{code:"network_error",status:0}},"config-offline"],
+    [{configError:{message:"fetch failed",status:401}},"unavailable"],
+    [{configError:{status:404}},"waiting"],
+    [{pageError:interrupted},"page-offline"],
+    [{pageError:TypeError("Failed to fetch")},"page-offline"],
+    [{pageStatus:503},"unavailable"], [{pageStatus:404},"unavailable"],
+    [{probeError:interrupted},"host-offline"],
+    [{probeError:interrupted,probeChange:"https://custom.example.org"},"custom"],
+    [{probeError:Error("IPC not available")},"native"],
+    [{probe:{ok:false,error:"HTTP 403: network error"}},"unavailable"],
+  ]) {
+    const s=setup({saved:origin,...opts});
+    try {
+      s.bridge.identify(person);await s.bridge.refresh();
+      assert.equal(s.phase,phase);
+      assert.equal(s.calls.includes("testRelay"),Boolean(opts.probeError||opts.probe));
+      assert.ok(!s.calls.includes("set")&&!s.calls.includes("identity")&&!s.calls.includes("list"));
+      assert.deepEqual((await s.bridge.list(person.uid)).rows,[]);
+    } finally { s.bridge.dispose(); }
+  }
+});
+
+test("Opening the hub reuses a fresh failure briefly, while a healthy check keeps its full cache",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:100000});
+  const probe={ok:false,httpReachable:false,error:"This operation was aborted"};
+  const s=setup({probe,saved:origin});
+  const count=()=>s.calls.filter(x=>x==="testRelay").length;
+  try {
+    s.bridge.identify(person);await s.bridge.refresh();
+    assert.equal(s.phase,"host-offline");
+    probe.ok=true;
+    t.mock.timers.tick(3999);
+    await s.bridge.refresh(false);
+    assert.equal(count(),1);
+    t.mock.timers.tick(1);
+    await s.bridge.refresh(false);
+    assert.equal(s.phase,"ready");
+    assert.equal(count(),2);
+    t.mock.timers.tick(59999);await s.bridge.refresh(false);
+    assert.equal(count(),2);
+    t.mock.timers.tick(1);await s.bridge.refresh(false);
+    assert.equal(count(),3);
+    assert.ok(!s.calls.includes("set"));
+  } finally {s.bridge.dispose();}
+});
+
+test("A window switch after changing proxy routes rechecks once and bypasses cached errors",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const probe={ok:false,httpReachable:false,error:"This operation was aborted"};
+  const s=setup({probe,saved:origin});
+  const doc=Object.assign(new EventTarget(),{defaultView:new EventTarget(),hidden:false});
+  let refreshed;
+  const stop=watchShareResume(doc,()=>{ refreshed=s.bridge.refresh(); });
+  try {
+    s.bridge.identify(person);await s.bridge.refresh();
+    assert.equal(s.phase,"host-offline");
+    probe.ok=true;probe.httpReachable=true;
+    await s.bridge.refresh(false);
+    assert.equal(s.phase,"host-offline");
+    doc.defaultView.dispatchEvent(new Event("focus"));
+    doc.dispatchEvent(new Event("visibilitychange"));
+    t.mock.timers.tick(349);
+    assert.equal(refreshed,undefined);
+    t.mock.timers.tick(1);
+    await refreshed;
+    assert.equal(s.phase,"ready");
+    assert.equal(s.calls.filter(x=>x==="testRelay").length,2);
+    assert.ok(!s.calls.includes("set")&&!s.calls.includes("list"));
+  } finally {stop();s.bridge.dispose();}
+});
+
+test("No delayed refresh after blur, a hidden tab, or leaving the share hub",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const doc=Object.assign(new EventTarget(),{defaultView:new EventTarget(),hidden:false});
+  let calls=0;
+  const stop=watchShareResume(doc,()=>calls++);
+  const focus=()=>doc.defaultView.dispatchEvent(new Event("focus"));
+  focus();doc.defaultView.dispatchEvent(new Event("blur"));t.mock.timers.tick(500);
+  focus();doc.hidden=true;doc.dispatchEvent(new Event("visibilitychange"));focus();t.mock.timers.tick(500);
+  doc.hidden=false;focus();stop();focus();doc.dispatchEvent(new Event("visibilitychange"));t.mock.timers.tick(500);
+  assert.equal(calls,0);
+});
+
+test("Only offline, unexpired shares get offline guidance, and only for verified owners",()=>{
+  const online={expiry:200,online:true}, offline={expiry:300,online:false};
+  const view=(rows,phase="ready")=>shareView({phase,rows},100);
+  assert.deepEqual(view([]),{phase:"ready",rows:[]});
+  assert.equal(view([online,offline]).phase,"ready");
+  assert.deepEqual(view([{...online,expiry:100},offline]),{phase:"links-offline",rows:[offline]});
+  assert.deepEqual(view([{...offline,expiry:99}]),{phase:"ready",rows:[]});
+  for(const phase of ["authorize","other","signed-out","custom","unavailable","native"]) {
+    assert.deepEqual(view([offline],phase),{phase,rows:[]});
+    assert.equal(canRecheckShare(phase),false);
+  }
+  for(const phase of ["config-offline","page-offline","host-offline","links-offline"]) assert.equal(canRecheckShare(phase),true);
+});
+
 test("Refreshing after a native timeout recovers while retaining the relay",async()=>{
   const probe={ok:false,httpReachable:false};
   const s=setup({probe,saved:origin});
@@ -130,12 +235,14 @@ test("network guidance is scoped to the Planet share dialog and leaves authoriza
   const timeout=ORIGINAL_RELAY+": This operation was aborted";
   for(const reason of [timeout, "ETIMEDOUT: connect ETIMEDOUT 192.0.2.1:443", "ENOTFOUND: no address","UND_ERR_CONNECT_TIMEOUT", "fetch failed", "network_error","Opening handshake has timed out"]) {
     assert.ok(isShareNetworkFailure(reason),reason);
-    assert.match(nativeShareMessage(ORIGINAL_RELAY,reason,zh),/访问分享服务失败。请开启网络代理（梯子）/);
+    assert.match(nativeShareMessage(ORIGINAL_RELAY,reason,zh),/DSH 后台.*网络代理（梯子）.*虚拟网卡（TUN）/);
   }
   for(const reason of ["Expired token", "403: network error", "证书无效", "401 Unauthorized", "登录已过期", "权限不足", "已取消", "owner-offline", "Invalid credentials", "https://other.invalid: This operation was aborted"]) {
     assert.equal(nativeShareMessage(ORIGINAL_RELAY,reason,zh),"",reason);
   }
   assert.ok(nativeShareMessage(ORIGINAL_RELAY,timeout,en).includes("network proxy"));
+  assert.match(shareNetworkMessage(zh),/系统代理.*TUN.*自动复查/);
+  assert.match(shareNetworkMessage(en),/system proxy.*TUN.*return/);
   assert.equal(nativeShareMessage("https://relay.example.org",timeout,zh),"");
   assert.equal(nativeShareMessage(ORIGINAL_RELAY+"/else",timeout,zh),"");
 });

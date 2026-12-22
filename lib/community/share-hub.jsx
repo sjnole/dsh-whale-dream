@@ -1,4 +1,4 @@
-import {shareNetworkMessage} from "./share-network.js";
+import {canRecheckShare, shareNetworkMessage, shareView, watchShareResume} from "./share-network.js";
 // Private owner workspace. The only source of links is DSH's owner Remote.
 export function createShareHub({ React, Icon, bridge, local }) {
   const { createElement: h, useEffect, useState } = React;
@@ -11,7 +11,10 @@ export function createShareHub({ React, Icon, bridge, local }) {
       native: [local("暂时无法读取 DSH 分享设置", "DSH sharing unavailable"), local("请确认 LiveShare 已启用，再刷新状态。", "Check that LiveShare is enabled, then refresh.")],
       unsupported: [local("需要新版 LiveShare", "LiveShare update required"), local("当前 DSH 缺少原生分享连接检查。请检查 LiveShare 版本。", "This DSH build cannot check its connection. Check the installed version of LiveShare.")],
       "identity-missing": [local("分享服务暂时无法验证账号","Relay identity unavailable"), local("当前服务未通过 DSH 身份检查，已暂停显示链接。请稍后再试。","This relay could not verify the owner account. Links are hidden until the check succeeds.")],
-      "host-offline": [local("访问分享服务失败", "Could not reach the sharing service"), shareNetworkMessage(local)],
+      "config-offline": [local("未能读取分享配置", "Could not load sharing settings"), local("请检查星球的网络连接，再点「重新检查」。现有分享地址已保留。", "Check your connection to Planet and select Check again. Your address is unchanged.")],
+      "page-offline": [local("星球页面无法访问分享服务", "Planet could not reach the sharing service"), local("请检查网络或代理连接，恢复后点「重新检查」。", "Check your network or proxy connection, then select Check again.")],
+      "host-offline": [local("星球页面已连通，DSH 后台连接失败", "Planet connected, but DSH could not reach the service"), shareNetworkMessage(local)],
+      "links-offline": [local("分享服务已连接，现有链接离线", "Service connected, existing links offline"), local("请在 DSH「管理分享」中点「立即重连」。若仍离线，请检查代理是否支持 WebSocket。", "Select Reconnect in Manage shares. If the links stay offline, check that your proxy supports WebSocket connections.")],
       unavailable: [local("暂时无法连接分享服务", "Sharing service unavailable"), local("请稍后刷新。现有分享设置会保留。", "Try again later. Your existing settings are unchanged.")],
       manual: [local("已保留你的更改", "Your change was kept"), local("刷新后可再次自动配置空地址。", "Refresh to configure the empty address again.")],
       custom: [local("正在使用自定义服务", "Custom service selected"), local("鲸梦保留了你在 DSH 中设置的地址。自定义服务的分享请在 DSH 里管理。", "Planet kept your existing server. Manage those links in DSH.")],
@@ -65,6 +68,7 @@ export function createShareHub({ React, Icon, bridge, local }) {
   return function ShareHub({ session, sessionId, query }) {
     const [status, setStatus] = useState({phase:"checking"});
     const [now, setNow] = useState(Date.now);
+    const [resumed, setResumed] = useState(false);
     useEffect(() => {
       let rev = 0;
       const stop = bridge.watch(async state => {
@@ -77,16 +81,26 @@ export function createShareHub({ React, Icon, bridge, local }) {
       });
       void bridge.refresh(false);
       const timer = setInterval(() => setNow(Date.now()), 15000);
-      const visible = () => {
-        if (!document.hidden) { setNow(Date.now()); void bridge.refresh(false); }
-      };
-      document.addEventListener("visibilitychange", visible);
-      return () => { rev++; stop(); clearInterval(timer); document.removeEventListener("visibilitychange", visible); };
+      const stopResume = watchShareResume(document, () => {
+        setNow(Date.now());
+        setResumed(true);
+      });
+      return () => { rev++; stop(); stopResume(); clearInterval(timer); };
     }, [session.uid]);
-    const phase = status.phase;
+    const {phase, rows} = shareView(status, now);
+    const retry = canRecheckShare(phase);
+    const busy = phase === "checking" || phase === "loading";
+    useEffect(() => {
+      // A probe started on the old route may still be pending when we
+      // return. Consume this one request only after the result arrives.
+      if (!resumed || busy) return;
+      setResumed(false);
+      if (document.hidden) return;
+      if (retry || phase === "authorize") void bridge.refresh();
+      else if (phase === "ready") void bridge.refresh(false);
+    }, [resumed, busy, retry, phase]);
     const [heading, hint] = copyText(phase);
     const available = phase === "ready" || phase === "authorize";
-    const rows = (status.rows || []).filter(row => row.expiry > now);
     const match = query.trim().toLocaleLowerCase();
     const visible = rows.filter(row => !match || row.title.toLocaleLowerCase().includes(match));
     return <div className="wd-sky-width wd-share">
@@ -98,7 +112,7 @@ export function createShareHub({ React, Icon, bridge, local }) {
       <div className="wd-share-status" data-ready={available} data-phase={phase}>
         <span><Icon name={available ? "check" : "globe"} size={18} /></span>
         <div role="status"><strong>{heading}</strong><p>{hint}</p></div>
-        <button type="button" disabled={phase === "checking" || phase === "loading"} onClick={() => bridge.refresh()}><Icon name="refresh" size={15} />{phase==="host-offline"?local("重新检查","Check again"):local("刷新", "Refresh")}</button>
+        <button type="button" disabled={busy} onClick={() => bridge.refresh()}><Icon name="refresh" size={15} />{retry ? local("重新检查","Check again") : local("刷新", "Refresh")}</button>
       </div>
       <div className="wd-share-grid">
         <section className="wd-share-list">
@@ -106,7 +120,9 @@ export function createShareHub({ React, Icon, bridge, local }) {
           {visible.map(row => <ShareRow key={row.shareId} row={row} active={row.sessionIds.includes(sessionId)} />)}
           {!visible.length && <div className="wd-share-empty">
             <Icon name="link" size={26} />
-            <strong>{match ? local("未找到匹配的线程", "No matching sessions") : available ? local("还没有有效的分享", "No active shares") : local("连接后可查看链接", "Connect to view links")}</strong>
+            <strong>{phase === "authorize" ? local("授权后可查看链接", "Authorize to view links")
+              : status.phase !== "ready" ? local("连接后可查看链接", "Connect to view links")
+              : match ? local("未找到匹配的线程", "No matching sessions") : local("还没有有效的分享", "No active shares")}</strong>
             <p>{local("列表只显示本机的有效分享。创建、修改权限和停止分享都在 DSH 中完成。", "Active shares on this device appear here. Create, edit permissions or stop sharing in DSH.")}</p>
           </div>}
         </section>
@@ -118,6 +134,9 @@ export function createShareHub({ React, Icon, bridge, local }) {
             <li>{local("复制链接发给可信任的人。无需发帖，作者的 DSH 需保持在线。", "Send the link only to trusted people. Keep DSH online. No post is needed.")}</li>
           </ol>
           <p>{local("星球服务每人最多同时分享 3 条，最长 7 天。DSH 选择更短的时限时，以更早到期的时间为准。", "Up to three active links, for up to seven days. Earlier DSH expirations apply.")}</p>
+          {phase === "host-offline" && <details><summary>{local("系统代理已经打开，为什么还连不上？", "Why doesn't the system proxy work?")}</summary>
+            <p>{local("星球页面和 DSH 后台可能使用不同的网络路径。使用 Clash Verge 时，可在首页开启「虚拟网卡模式」。TUN 也可能影响其他应用，若已开启，请检查节点和分流规则。", "Planet and DSH can use different network routes. In Clash Verge, try TUN mode on the home page. This can affect other apps. If it is already enabled, check the selected server and routing rules.")}</p>
+          </details>}
           <details><summary>{local("接收者能做什么？", "What can a recipient do?")}</summary>
             <p>{local("「仅可查看」也可能允许查看工作区文件和发送消息。可修改工作区或分叉会话取决于作者的选择。分享前请核对线程和附件。", "View mode can include workspace files and prompts. Writing and forking depend on your choices. Review the session and files before sharing.")}</p>
           </details>

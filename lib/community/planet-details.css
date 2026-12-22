@@ -266,11 +266,11 @@
   .wd-orbit-shell .wd-profile-toolbar .wd-cm-back{padding-inline:0}
 }
 
-.wd-orbit-shell .wd-share-status[data-phase=host-offline] > span{background:color-mix(in srgb,var(--sky-gold) 11%,transparent);color:var(--sky-gold)}
-.wd-orbit-shell .wd-share-status[data-phase=host-offline] button{white-space:nowrap;flex-shrink:0}
+.wd-orbit-shell .wd-share-status button{white-space:nowrap;flex-shrink:0}
+.wd-orbit-shell .wd-share-status [role=status]{min-width:0;overflow-wrap:anywhere}
 @container wd-planet (max-width:520px) {
-  .wd-orbit-shell .wd-share-status[data-phase=host-offline]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
-  .wd-orbit-shell .wd-share-status[data-phase=host-offline] button{grid-column:2;justify-self:start}
+  .wd-orbit-shell .wd-share-status{flex-direction:column;align-items:flex-start;gap:12px}
+  .wd-orbit-shell .wd-share-status button:not(.wd-cm-btn){margin-left:0}
 }
 /* An open password form is a modal. A closed form leaves the inbox in front. */
 .wd-orbit-shell .wd-cm-main:has(.wd-cm-modal){isolation:auto}
