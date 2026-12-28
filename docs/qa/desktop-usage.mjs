@@ -5,10 +5,47 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCompanionUsageDisplay, createCompanionUsageSource, formatCompanionQuota, formatCompanionUsage } from '../../lib/companion-usage.js';
-import { __usageInternals } from '../../lib/info/index.js';
+import { __usageInternals, inject } from '../../lib/info/index.js';
+import { createHostLifecycle } from '../../lib/info/lifecycle.js';
 import { openLedgerStore } from '../../lib/info/ledger-store.js';
 
 const amount = (currency, value, estimated = false) => ({ currency, amount: value, estimated });
+
+test('account refresh accepts either DSH timer service and stops on unload', () => {
+  for (const id of ['timer', 'std:timer']) {
+    assert.ok(!inject.includes(id));
+    const host = createHostLifecycle();
+    let tick, calls = 0, disposed = 0;
+    host.interval({
+      get: name => name === id ? {} : undefined,
+      get interval() { assert.fail('only read the mixin in the injected scope'); },
+      inject(names, ready) {
+        assert.deepEqual(names, [id]);
+        ready({ interval(callback, ms) { assert.equal(ms, 60000); tick = callback; } });
+        return () => { disposed++; };
+      },
+    }, () => { calls++; }, 60000);
+    tick();
+    host.dispose();
+    host.dispose();
+    tick();
+    assert.equal(calls, 1);
+    assert.equal(disposed, 1);
+  }
+});
+
+test('without a timer service the local refresh interval is disposed once', t => {
+  const host = createHostLifecycle();
+  const handle = {};
+  const schedule = t.mock.method(globalThis, 'setInterval', () => handle);
+  const stop = t.mock.method(globalThis, 'clearInterval', () => {});
+  host.interval({}, () => {}, 60000);
+  assert.equal(schedule.mock.calls[0].arguments[1], 60000);
+  host.dispose();
+  host.dispose();
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(stop.mock.calls[0].arguments[0], handle);
+});
 
 test('live window allowance retains the actual provider meter, freshness and units', async () => {
   const now = 100000;

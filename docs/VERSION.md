@@ -1,1 +1,1 @@
-当前鲸梦插件发布包为 `dsh-whale-dream` **1.20.2**，适配目标为 DSH **0.3.0-rc.2**。原生实况窗按平台加载对应组件；功能说明见 [实况窗指南](LIVE-WINDOW-1.2.4.zh-CN.md)。
+当前鲸梦插件安装包为 `dsh-whale-dream` **1.20.3**，基础适配目标为 DSH **0.3.0-rc.2**。Windows 上可选的系统代理已验证 LiveShare **0.3.0-rc.4**、**0.4.0-alpha.1** 和 **0.4.0-rc.1**。详见[星球指南](PLANET-1.20.zh-CN.md)和[实况窗指南](LIVE-WINDOW-1.2.4.zh-CN.md)。

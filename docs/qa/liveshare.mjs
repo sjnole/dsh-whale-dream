@@ -235,14 +235,17 @@ test("network guidance is scoped to the Planet share dialog and leaves authoriza
   const timeout=ORIGINAL_RELAY+": This operation was aborted";
   for(const reason of [timeout, "ETIMEDOUT: connect ETIMEDOUT 192.0.2.1:443", "ENOTFOUND: no address","UND_ERR_CONNECT_TIMEOUT", "fetch failed", "network_error","Opening handshake has timed out"]) {
     assert.ok(isShareNetworkFailure(reason),reason);
-    assert.match(nativeShareMessage(ORIGINAL_RELAY,reason,zh),/DSH 后台.*网络代理（梯子）.*虚拟网卡（TUN）/);
+    assert.match(nativeShareMessage(ORIGINAL_RELAY,reason,zh),/DSH 后台.*系统代理.*分流规则/);
   }
   for(const reason of ["Expired token", "403: network error", "证书无效", "401 Unauthorized", "登录已过期", "权限不足", "已取消", "owner-offline", "Invalid credentials", "https://other.invalid: This operation was aborted"]) {
     assert.equal(nativeShareMessage(ORIGINAL_RELAY,reason,zh),"",reason);
   }
-  assert.ok(nativeShareMessage(ORIGINAL_RELAY,timeout,en).includes("network proxy"));
-  assert.match(shareNetworkMessage(zh),/系统代理.*TUN.*自动复查/);
-  assert.match(shareNetworkMessage(en),/system proxy.*TUN.*return/);
+  assert.ok(nativeShareMessage(ORIGINAL_RELAY,timeout,en).includes("system proxy"));
+  assert.match(shareNetworkMessage(zh),/系统代理.*自动复查/);
+  assert.match(shareNetworkMessage(en),/system proxy.*return/);
+  for (const local of [zh,en]) for (const dialog of [false,true]) {
+    assert.doesNotMatch(shareNetworkMessage(local,dialog),/虚拟网卡|\bTUN\b/i);
+  }
   assert.equal(nativeShareMessage("https://relay.example.org",timeout,zh),"");
   assert.equal(nativeShareMessage(ORIGINAL_RELAY+"/else",timeout,zh),"");
 });

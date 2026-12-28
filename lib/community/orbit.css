@@ -21,7 +21,7 @@
 .wd-orbit-shell .wd-cm-page {margin:0; padding:0 0 36px; min-height:100%; max-width:none}
 .wd-orbit-shell .wd-cm-page.wd-sky-subpage {padding:clamp(16px,3cqi,36px) var(--sky-gap); margin:auto; max-width:1150px}
 .wd-orbit-shell :where(.wd-sky-feed,.wd-sky-header,.wd-share) :is(h1,h2,h3,p) {margin:0; color:inherit; overflow-wrap:anywhere}
-.wd-orbit-shell :where(.wd-sky-header, .wd-sky-feed, .wd-share) button:not(.wd-cm-btn) {
+.wd-orbit-shell :where(.wd-sky-header, .wd-sky-feed, .wd-share) button:not(.wd-cm-btn,[role="switch"]) {
   appearance:none; border:0; background:transparent; padding:0; color:inherit; cursor:pointer;
   font:inherit; box-shadow:none; min-height:0; transition:color .15s,background .15s,border-color .15s;
 }
@@ -151,7 +151,7 @@
 .wd-orbit-shell .wd-share-status p,.wd-orbit-shell .wd-share-empty p,.wd-orbit-shell .wd-share-guide p {font-size:13px; color:var(--sky-muted); margin-top:5px; line-height:1.8}
 .wd-orbit-shell .wd-share-status button:not(.wd-cm-btn),.wd-orbit-shell .wd-share-copy:not(.wd-cm-btn) {font-size:13px; color:var(--sky-accent); padding:7px 12px; background:color-mix(in srgb,var(--sky-accent) 6%, transparent);
   flex:none; display:flex; align-items:center; gap:6px; border-radius:10px; border:1px solid var(--sky-hair); margin-left:auto}
-.wd-orbit-shell .wd-share button:hover:not(.wd-cm-btn,:disabled) {border-color:var(--sky-accent)}
+.wd-orbit-shell .wd-share button:hover:not(.wd-cm-btn,:disabled,[role="switch"]) {border-color:var(--sky-accent)}
 .wd-share-grid {grid-template-columns:minmax(0,1fr) minmax(240px,29%); margin-top:32px}
 .wd-share-list h2 {border-bottom:1px solid var(--sky-hair); padding-bottom:18px; gap:12px; flex-wrap:wrap}
 .wd-share-list h2 small {font-size:12px; font-weight:430; color:var(--sky-muted); gap:6px; letter-spacing:0}
@@ -167,6 +167,11 @@
 .wd-share-entry input {grid-column:1/-1; min-width:0; width:100%; border:1px solid var(--sky-hair); color:var(--sky-ink); background:var(--sky-canvas); border-radius:8px; padding:9px}
 .wd-share-empty p {max-width:32em}
 .wd-share-guide {border-left:1px solid var(--sky-hair); padding-left:clamp(20px,2cqi,36px)}
+.wd-share-proxy {border-bottom:1px solid var(--sky-hair); margin:0 0 18px; padding:0 0 16px}
+.wd-share-proxy>div {display:flex; align-items:center; justify-content:space-between; gap:12px}
+.wd-share-proxy strong {font-size:15px; font-weight:620; color:var(--sky-ink)}
+.wd-share-proxy [role=switch] {flex:none}
+.wd-share-proxy input[role=switch] {width:18px; height:18px; accent-color:var(--sky-accent)}
 .wd-share-guide ol {padding:0; list-style:none; counter-reset:steps; color:var(--sky-soft); margin:16px 0 18px; line-height:1.8}
 .wd-share-guide li {counter-increment:steps; margin:0 0 15px; display:flex; gap:10px}
 .wd-share-guide li:before {content:counter(steps); flex:none; border:1px solid var(--sky-hair); background:var(--sky-canvas); color:var(--sky-accent);

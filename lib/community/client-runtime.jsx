@@ -1215,7 +1215,7 @@ export function installCommunity(ctx, React, options = {}) {
     authId: () => authSession?.user?.id && authSession.user.id === readAuth()?.user?.id ? authSession.user.id : null,
   });
   shareBridges.add(bridge);
-  const ShareHub = createShareHub({React, Icon, bridge, local});
+  const ShareHub = createShareHub({React, Icon, bridge, local, Switch:options.ui?.Switch});
   const releaseShareHint = installShareNetworkHint(document,local);
 
   function StepBar({ labels, current, label }) {

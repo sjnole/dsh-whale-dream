@@ -1,7 +1,9 @@
 import {canRecheckShare, shareNetworkMessage, shareView, watchShareResume} from "./share-network.js";
+import {createShareProxy} from "./share-proxy.jsx";
 // Private owner workspace. The only source of links is DSH's owner Remote.
-export function createShareHub({ React, Icon, bridge, local }) {
+export function createShareHub({ React, Icon, bridge, local, Switch }) {
   const { createElement: h, useEffect, useState } = React;
+  const ShareProxy=createShareProxy({React,Switch,bridge,local});
 
   function copyText(phase) {
     return ({
@@ -127,6 +129,7 @@ export function createShareHub({ React, Icon, bridge, local }) {
           </div>}
         </section>
         <aside className="wd-share-guide">
+          <ShareProxy phase={phase}/>
           <h2>{local("如何分享", "How to share")}</h2>
           <ol>
             <li>{local("打开要分享的 Agent 线程，点右上角「分享」。", "Open your Agent session and select Share.")}</li>
@@ -135,7 +138,7 @@ export function createShareHub({ React, Icon, bridge, local }) {
           </ol>
           <p>{local("星球服务每人最多同时分享 3 条，最长 7 天。DSH 选择更短的时限时，以更早到期的时间为准。", "Up to three active links, for up to seven days. Earlier DSH expirations apply.")}</p>
           {phase === "host-offline" && <details><summary>{local("系统代理已经打开，为什么还连不上？", "Why doesn't the system proxy work?")}</summary>
-            <p>{local("星球页面和 DSH 后台可能使用不同的网络路径。使用 Clash Verge 时，可在首页开启「虚拟网卡模式」。TUN 也可能影响其他应用，若已开启，请检查节点和分流规则。", "Planet and DSH can use different network routes. In Clash Verge, try TUN mode on the home page. This can affect other apps. If it is already enabled, check the selected server and routing rules.")}</p>
+            <p>{local("星球页面、分享登录和实时连接会分别联网。请在代理工具里确认分享服务走可用节点，并允许 WebSocket 连接。修改后点「重新检查」。", "Planet, sign-in and live updates connect separately. Check that your proxy routes the sharing service through a working server and allows WebSockets. Then select Check again.")}</p>
           </details>}
           <details><summary>{local("接收者能做什么？", "What can a recipient do?")}</summary>
             <p>{local("「仅可查看」也可能允许查看工作区文件和发送消息。可修改工作区或分叉会话取决于作者的选择。分享前请核对线程和附件。", "View mode can include workspace files and prompts. Writing and forking depend on your choices. Review the session and files before sharing.")}</p>
